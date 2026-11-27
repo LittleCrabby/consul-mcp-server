@@ -1,5 +1,11 @@
 ## 0.1.5 (Unreleased)
 
+FEATURES
+- Add `kv_put` and `kv_delete` tools. They, and `agent_reload`, are registered only when `CONSUL_MCP_ENABLE_WRITE=true`; by default the server exposes read-only tools.
+
+BUG FIXES
+- `agent_reload` now sends `PUT /v1/agent/reload` (it sent `GET`, which Consul rejects).
+
 SECURITY
 - Create the `--log-file` log with owner-only (`0600`) permissions instead of `0666`, so other local users can no longer read it.
 - Upgrade `github.com/mark3labs/mcp-go` to `v1.5.0` to fix CVE-2026-108859. StreamableHTTP POST request bodies are now capped at 4 MiB.

@@ -260,7 +260,7 @@ func getAgentReloadHandler(ctx context.Context, _ mcp.CallToolRequest, logger *l
 		return mcp.NewToolResultError(fmt.Sprintf("failed to get http client for consul API: %v", err)), nil
 	}
 
-	reloadResp, err := consulClient.Get("agent/reload", nil)
+	reloadResp, err := consulClient.PutRaw("agent/reload", nil, nil) // Consul only accepts PUT here
 	if err != nil {
 		return nil, utils.LogAndReturnError(logger, "triggering agent reload", err)
 	}

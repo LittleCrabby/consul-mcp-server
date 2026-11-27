@@ -13,6 +13,7 @@ import (
 )
 
 func TestRegisterTools(t *testing.T) {
+	t.Setenv("CONSUL_MCP_ENABLE_WRITE", "")
 	// Create a mock MCP server
 	mcpServer := &mockMCPServer{
 		tools: make(map[string]server.ServerTool),
@@ -38,8 +39,8 @@ func TestRegisterTools(t *testing.T) {
 		assert.True(t, exists, "Expected tool %s to be registered", toolName)
 	}
 
-	// Check the number of tools registered
-	assert.Equal(t, len(mcpServer.tools), 85)
+	// Check the number of tools registered (write tools are disabled by default)
+	assert.Equal(t, 84, len(mcpServer.tools))
 }
 
 // Mock MCP Server for testing
@@ -51,5 +52,32 @@ func (m *mockMCPServer) AddTool(tool mcp.Tool, handler server.ToolHandlerFunc) {
 	m.tools[tool.Name] = server.ServerTool{
 		Tool:    tool,
 		Handler: handler,
+	}
+}
+
+func TestRegisterToolsWriteDisabledByDefault(t *testing.T) {
+	t.Setenv("CONSUL_MCP_ENABLE_WRITE", "")
+	mcpServer := &mockMCPServer{tools: make(map[string]server.ServerTool)}
+	RegisterTools(mcpServer, log.New())
+
+	for _, name := range []string{"kv_put", "kv_delete", "agent_reload"} {
+		_, exists := mcpServer.tools[name]
+		assert.False(t, exists, "write tool %s must not be registered by default", name)
+	}
+	for name, tool := range mcpServer.tools {
+		if tool.Tool.Annotations.ReadOnlyHint != nil {
+			assert.True(t, *tool.Tool.Annotations.ReadOnlyHint, "tool %s is not read-only but registered without CONSUL_MCP_ENABLE_WRITE", name)
+		}
+	}
+}
+
+func TestRegisterToolsWriteEnabled(t *testing.T) {
+	t.Setenv("CONSUL_MCP_ENABLE_WRITE", "true")
+	mcpServer := &mockMCPServer{tools: make(map[string]server.ServerTool)}
+	RegisterTools(mcpServer, log.New())
+
+	for _, name := range []string{"kv_put", "kv_delete", "agent_reload"} {
+		_, exists := mcpServer.tools[name]
+		assert.True(t, exists, "write tool %s must be registered when CONSUL_MCP_ENABLE_WRITE=true", name)
 	}
 }

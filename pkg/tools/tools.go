@@ -4,6 +4,7 @@
 package tools
 
 import (
+	"github.com/hashicorp/consul-mcp-server/pkg/client"
 	tools "github.com/hashicorp/consul-mcp-server/pkg/tools/functions"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -56,9 +57,6 @@ func RegisterTools(hcServer MCPServerInterface, logger *log.Logger) {
 
 	getAgentVersionTool := tools.GetAgentVersionTool(logger)
 	hcServer.AddTool(getAgentVersionTool.Tool, getAgentVersionTool.Handler)
-
-	getAgentReloadTool := tools.GetAgentReloadTool(logger)
-	hcServer.AddTool(getAgentReloadTool.Tool, getAgentReloadTool.Handler)
 
 	// Consul Agent Check tools
 	getAgentChecksTool := tools.GetAgentChecksTool(logger)
@@ -175,6 +173,21 @@ func RegisterTools(hcServer MCPServerInterface, logger *log.Logger) {
 
 	getKVRecursiveTool := tools.GetKVRecursiveTool(logger)
 	hcServer.AddTool(getKVRecursiveTool.Tool, getKVRecursiveTool.Handler)
+
+	// Tools that modify Consul state: only registered when CONSUL_MCP_ENABLE_WRITE=true
+	if client.WriteEnabled() {
+		logger.Warn("CONSUL_MCP_ENABLE_WRITE is set: registering write tools (kv_put, kv_delete, agent_reload)")
+
+		putKVTool := tools.PutKVTool(logger)
+		hcServer.AddTool(putKVTool.Tool, putKVTool.Handler)
+
+		deleteKVTool := tools.DeleteKVTool(logger)
+		hcServer.AddTool(deleteKVTool.Tool, deleteKVTool.Handler)
+
+		// agent_reload changes agent state (PUT /v1/agent/reload), so it is gated too
+		getAgentReloadTool := tools.GetAgentReloadTool(logger)
+		hcServer.AddTool(getAgentReloadTool.Tool, getAgentReloadTool.Handler)
+	}
 
 	// Consul Operator tools
 	getOperatorAreasTool := tools.GetOperatorAreasTool(logger)

@@ -24,7 +24,17 @@ import (
 const (
 	ConsulSkipTLSVerify = "CONSUL_SKIP_VERIFY"
 	ConsulEnterprise    = "CONSUL_ENTERPRISE"
+	// ConsulMCPEnableWrite enables tools that modify Consul state (e.g. kv_put, kv_delete).
+	// Write tools are disabled unless this is set to a true value.
+	ConsulMCPEnableWrite = "CONSUL_MCP_ENABLE_WRITE"
 )
+
+// WriteEnabled reports whether tools that modify Consul state should be registered.
+// It defaults to false; any value that is not a valid true boolean keeps writes disabled.
+func WriteEnabled() bool {
+	enabled, err := strconv.ParseBool(strings.TrimSpace(utils.GetEnv(ConsulMCPEnableWrite, "false")))
+	return err == nil && enabled
+}
 
 type ConsulHttpClient struct {
 	SessionID     string
@@ -280,6 +290,71 @@ func (c *ConsulHttpClient) Get(path string, queryParams url.Values, callOptions 
 	c.Logger.Debugf("Response status: %s", resp.Status)
 	c.Logger.Tracef("Response body: %s", string(body))
 	return body, nil
+}
+
+// PutRaw sends a PUT request with the body sent as-is (not JSON-encoded), as the KV API expects.
+func (c *ConsulHttpClient) PutRaw(path string, queryParams url.Values, body []byte) ([]byte, error) {
+	return c.doRaw(http.MethodPut, path, queryParams, body)
+}
+
+// Delete sends a DELETE request.
+func (c *ConsulHttpClient) Delete(path string, queryParams url.Values) ([]byte, error) {
+	return c.doRaw(http.MethodDelete, path, queryParams, nil)
+}
+
+// doRaw performs a request with a raw body and, unlike call/Get, reports the real
+// HTTP status and response body on failure (e.g. 403 when the ACL token lacks write access).
+func (c *ConsulHttpClient) doRaw(method string, path string, queryParams url.Values, body []byte) ([]byte, error) {
+	parsedURL, err := url.Parse(fmt.Sprintf("%s/v1/%s", c.Address, path))
+	if err != nil {
+		return nil, fmt.Errorf("error parsing the URL: %w", err)
+	}
+
+	if queryParams == nil {
+		queryParams = url.Values{}
+	}
+	if !isEnterprise() {
+		queryParams.Del("ns")
+		queryParams.Del("partition")
+	}
+	if len(queryParams) > 0 {
+		parsedURL.RawQuery = queryParams.Encode()
+	}
+
+	c.Logger.Debugf("Requested URL: %s %s", method, parsedURL)
+
+	var reqBody io.Reader
+	if body != nil {
+		reqBody = bytes.NewReader(body)
+	}
+	req, err := http.NewRequest(method, parsedURL.String(), reqBody)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", fmt.Sprintf("consul-mcp-server/%s", version.GetHumanVersion()))
+	if c.Token != "" {
+		req.Header.Set("X-Consul-Token", c.Token)
+	}
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			c.Logger.Errorf("error closing response body: %v", err)
+		}
+	}()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	c.Logger.Debugf("Response status: %s", resp.Status)
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("consul returned %s: %s", resp.Status, strings.TrimSpace(string(respBody)))
+	}
+	return respBody, nil
 }
 
 // if the consul server is enterprise, we enable enterprise features. default is true

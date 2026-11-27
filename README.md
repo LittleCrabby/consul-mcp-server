@@ -56,6 +56,7 @@ Modern HTTP-based transport supporting both direct HTTP requests and Server-Sent
 | `CONSUL_HTTP_TOKEN` | Consul ACL token for authentication                                                                                                           | `""` (empty)            |
 | `CONSUL_SKIP_VERIFY` | Skip TLS certificate verification (use only for development/testing)                                                                          | `false`                 |
 | `CONSUL_ENTERPRISE` | Enable Consul Enterprise features and API endpoints                                                                                           | `true`                   |
+| `CONSUL_MCP_ENABLE_WRITE` | Register tools that modify Consul state (`kv_put`, `kv_delete`, `agent_reload`). Off by default, so the server is read-only. The ACL token also needs write access. | `false` |
 | `CONSUL_MCP_SERVER_READ_GITHUB_RESOURCES` | For latest Consul context, the flag enables the fetching resource from https://github.com/hashicorp/consul/blob/main/website/content/api-docs | `true`                  |
 
 ## TLS Configuration
